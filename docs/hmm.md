@@ -1,362 +1,178 @@
-# Hidden Markov Model (HMM) and FFBS Algorithm
-
-## Table of Contents
-
-1. [Hidden Markov Model (HMM)](#1-hidden-markov-model-hmm)
-2. [Forward-Backward Algorithm](#2-forward-backward-algorithm)
-3. [Forward-Filtering Backward-Sampling (FFBS)](#3-forward-filtering-backward-sampling-ffbs)
-4. [References](#4-references)
-
----
+# HMM and FFBS
 
 ## 1. Hidden Markov Model (HMM)
 
-### 1.1 Overview
+### 1.1 Generative Process
 
-A Hidden Markov Model (HMM) is a statistical model that represents a system which transitions between hidden (unobservable) states over time. The key assumption is that the system follows the Markov property: the future state depends only on the current state, not on the history of past states.
+An HMM generates a sequence of observations $(x_1, x_2, \ldots, x_T)$ through the following process:
 
-**Applications:**
-- Speech recognition
-- Natural language processing (POS tagging, named entity recognition)
-- Bioinformatics (gene prediction, protein structure)
-- Financial time series analysis (regime switching models)
-- Signal processing
+- for $t = 1, 2, \ldots, T$:
+  - $z_t \sim p(z_t \mid z_{t-1})$ where $p(z_1 \mid z_0) := p(z_1)$
+  - $x_t \sim p(x_t \mid z_t)$
 
-### 1.2 Model Components
+The hidden states $z_{1:T}$ are never observed; only the observations $x_{1:T}$ are available.
 
-An HMM consists of the following components:
+> **Note:** $P(A)$ denotes the probability of event $A$, while $p(x)$ denotes probability density/mass functions.
 
-1. **State Space**: A finite set of $K$ hidden states
-   $$\mathcal{S} = \{1, 2, \ldots, K\}$$
+### 1.2 Model Definition
 
-2. **Initial Distribution**: The probability distribution over initial states
-   $$\pi_k = P(z_1 = k), \quad k \in \mathcal{S}$$
-   where $\sum_{k=1}^{K} \pi_k = 1$
+Let $z_{1:T} = (z_1, z_2, \ldots, z_T)$ denote the sequence of hidden states and $x_{1:T} = (x_1, x_2, \ldots, x_T)$ denote the sequence of observations. An HMM is defined by the following components:
 
-3. **Transition Probability Matrix**: A $K \times K$ matrix $A$ where
-   $$A_{jk} = P(z_t = k \mid z_{t-1} = j)$$
-   with the constraint $\sum_{k=1}^{K} A_{jk} = 1$ for all $j$
+1. **State Space**: $K$ hidden states indexed by $k = 1, 2, \ldots, K$
 
-4. **Emission (Observation) Model**: The probability of observing $x_t$ given state $z_t$
-   $$B_k(x_t) = P(x_t \mid z_t = k)$$
-   This can be discrete (categorical) or continuous (e.g., Gaussian)
+2. **Initial Distribution**: $\pi_k = p(z_1 = k)$ where $\sum_{k=1}^{K} \pi_k = 1$
 
-### 1.3 Mathematical Definition
+3. **Transition Matrix**: A $K \times K$ matrix $A$ where $A_{jk} = p(z_t = k \mid z_{t-1} = j)$ with $\sum_{k=1}^{K} A_{jk} = 1$
 
-Let $z_{1:T} = (z_1, z_2, \ldots, z_T)$ denote the sequence of hidden states and $x_{1:T} = (x_1, x_2, \ldots, x_T)$ denote the sequence of observations.
-
-**State Transition:**
-$$P(z_t \mid z_{t-1}) = A_{z_{t-1}, z_t}$$
-
-**Observation Generation:**
-$$P(x_t \mid z_t) = B_{z_t}(x_t)$$
+4. **Emission Model**: $B_k(x_t) = p(x_t \mid z_t = k)$, which can be discrete (e.g., categorical) or continuous (e.g., Gaussian)
 
 **Joint Distribution:**
 
-The joint probability of states and observations factorizes as:
-
-$$P(z_{1:T}, x_{1:T}) = P(z_1) \prod_{t=2}^{T} P(z_t \mid z_{t-1}) \prod_{t=1}^{T} P(x_t \mid z_t)$$
-
-Expanding this explicitly:
-
-$$P(z_{1:T}, x_{1:T}) = \pi_{z_1} \cdot \prod_{t=2}^{T} A_{z_{t-1}, z_t} \cdot \prod_{t=1}^{T} B_{z_t}(x_t)$$
-
-**Derivation:**
-
-Starting from the chain rule of probability:
-
-$$P(z_{1:T}, x_{1:T}) = P(z_1, x_1, z_2, x_2, \ldots, z_T, x_T)$$
-
-By the chain rule:
-
-$$= P(z_1) P(x_1 \mid z_1) P(z_2 \mid z_1, x_1) P(x_2 \mid z_1, x_1, z_2) \cdots$$
-
-Using the Markov property ($z_t$ depends only on $z_{t-1}$):
-
-$$P(z_t \mid z_1, x_1, \ldots, z_{t-1}, x_{t-1}) = P(z_t \mid z_{t-1})$$
-
-Using the observation independence assumption ($x_t$ depends only on $z_t$):
-
-$$P(x_t \mid z_1, x_1, \ldots, z_t) = P(x_t \mid z_t)$$
-
-This gives us:
-
-$$P(z_{1:T}, x_{1:T}) = P(z_1) P(x_1 \mid z_1) \prod_{t=2}^{T} P(z_t \mid z_{t-1}) P(x_t \mid z_t)$$
-
-Rearranging:
-
-$$= P(z_1) \prod_{t=2}^{T} P(z_t \mid z_{t-1}) \cdot \prod_{t=1}^{T} P(x_t \mid z_t)$$
-
-### 1.4 Graphical Model Representation
-
-The HMM can be represented as a directed acyclic graph (DAG):
-
-```
-    z_1 -----> z_2 -----> z_3 -----> ... -----> z_T
-     |          |          |                     |
-     v          v          v                     v
-    x_1        x_2        x_3        ...        x_T
-```
-
-- Horizontal arrows: State transitions governed by matrix $A$
-- Vertical arrows: Emissions governed by $B$
-- The hidden states $z_t$ form a Markov chain
-- Each observation $x_t$ is conditionally independent given $z_t$
+$$
+\begin{align*}
+p(z_{1:T}, x_{1:T})
+    &= p(z_1) \prod_{t=2}^{T} p(z_t \mid z_{t-1}) \prod_{t=1}^{T} p(x_t \mid z_t) \\
+    &= \pi_{z_1} \cdot \prod_{t=2}^{T} A_{z_{t-1}, z_t} \cdot \prod_{t=1}^{T} B_{z_t}(x_t)
+\end{align*}
+$$
 
 ---
 
-## 2. Forward-Backward Algorithm
+## 2. Inference Task: Sampling
 
-The Forward-Backward algorithm efficiently computes posterior probabilities over hidden states given observations.
+Given an HMM and observations $x_{1:T}$, we want to sample from the posterior distribution over hidden states:
 
-### 2.1 Forward Algorithm
+$$z_{1:T} \sim p(z_{1:T} \mid x_{1:T})$$
 
-**Definition:**
+**Computational Challenge:**
 
-The forward variable $\alpha_t(k)$ represents the joint probability of observing the sequence $x_1, \ldots, x_t$ and being in state $k$ at time $t$:
+The state sequence $z_{1:T}$ has $K^T$ possible configurations. For $K = 10$ and $T = 100$, this is $10^{100}$ — direct enumeration is infeasible.
 
-$$\alpha_t(k) = P(x_1, x_2, \ldots, x_t, z_t = k)$$
-
-**Initialization ($t = 1$):**
-
-$$\alpha_1(k) = P(x_1, z_1 = k) = P(z_1 = k) P(x_1 \mid z_1 = k) = \pi_k B_k(x_1)$$
-
-**Recursion ($t = 2, \ldots, T$):**
-
-$$\alpha_t(k) = P(x_{1:t}, z_t = k)$$
-
-To derive the recursion, we marginalize over the previous state $z_{t-1}$:
-
-$$\alpha_t(k) = \sum_{j=1}^{K} P(x_{1:t}, z_{t-1} = j, z_t = k)$$
-
-Using the chain rule:
-
-$$= \sum_{j=1}^{K} P(x_{1:t-1}, z_{t-1} = j) \cdot P(z_t = k \mid z_{t-1} = j) \cdot P(x_t \mid z_t = k)$$
-
-Since $P(x_t \mid z_t = k)$ does not depend on $j$:
-
-$$= P(x_t \mid z_t = k) \sum_{j=1}^{K} P(x_{1:t-1}, z_{t-1} = j) \cdot P(z_t = k \mid z_{t-1} = j)$$
-
-Substituting the definitions:
-
-$$\alpha_t(k) = B_k(x_t) \sum_{j=1}^{K} \alpha_{t-1}(j) A_{jk}$$
-
-**Termination:**
-
-The likelihood of the observed sequence is:
-
-$$P(x_{1:T}) = \sum_{k=1}^{K} \alpha_T(k)$$
-
-**Computational Complexity:**
-
-- Time: $O(TK^2)$
-- Space: $O(TK)$ (or $O(K)$ if only the final likelihood is needed)
-
-**Numerical Stability:**
-
-For long sequences, $\alpha_t(k)$ can underflow. Use the log-sum-exp trick:
-
-$$\log \alpha_t(k) = \log B_k(x_t) + \log \sum_{j=1}^{K} \exp\left(\log \alpha_{t-1}(j) + \log A_{jk}\right)$$
-
-Or use scaling factors:
-
-$$\hat{\alpha}_t(k) = \frac{\alpha_t(k)}{c_t}, \quad c_t = \sum_{k=1}^{K} \alpha_t(k)$$
-
-### 2.2 Backward Algorithm
-
-**Definition:**
-
-The backward variable $\beta_t(k)$ represents the probability of observing the future sequence $x_{t+1}, \ldots, x_T$ given that the state at time $t$ is $k$:
-
-$$\beta_t(k) = P(x_{t+1}, x_{t+2}, \ldots, x_T \mid z_t = k)$$
-
-**Initialization ($t = T$):**
-
-$$\beta_T(k) = 1 \quad \text{for all } k$$
-
-(There are no future observations to account for.)
-
-**Recursion ($t = T-1, T-2, \ldots, 1$):**
-
-$$\beta_t(k) = P(x_{t+1:T} \mid z_t = k)$$
-
-To derive the recursion, we marginalize over the next state $z_{t+1}$:
-
-$$\beta_t(k) = \sum_{j=1}^{K} P(x_{t+1:T}, z_{t+1} = j \mid z_t = k)$$
-
-Using the chain rule:
-
-$$= \sum_{j=1}^{K} P(z_{t+1} = j \mid z_t = k) \cdot P(x_{t+1} \mid z_{t+1} = j) \cdot P(x_{t+2:T} \mid z_{t+1} = j)$$
-
-Substituting the definitions:
-
-$$\beta_t(k) = \sum_{j=1}^{K} A_{kj} B_j(x_{t+1}) \beta_{t+1}(j)$$
-
-### 2.3 Posterior Probability Computation
-
-#### 2.3.1 Filtering Distribution
-
-The filtering distribution is the posterior probability of the current state given observations up to the current time:
-
-$$P(z_t = k \mid x_{1:t}) = \frac{P(x_{1:t}, z_t = k)}{P(x_{1:t})} = \frac{\alpha_t(k)}{\sum_{j=1}^{K} \alpha_t(j)}$$
-
-**Derivation:**
-
-By Bayes' theorem:
-
-$$P(z_t = k \mid x_{1:t}) = \frac{P(x_{1:t}, z_t = k)}{P(x_{1:t})}$$
-
-The numerator is $\alpha_t(k)$ by definition.
-
-The denominator is obtained by marginalizing:
-
-$$P(x_{1:t}) = \sum_{k=1}^{K} P(x_{1:t}, z_t = k) = \sum_{k=1}^{K} \alpha_t(k)$$
-
-#### 2.3.2 Smoothing Distribution
-
-The smoothing distribution is the posterior probability of the state at time $t$ given all observations:
-
-$$P(z_t = k \mid x_{1:T}) = \frac{P(z_t = k, x_{1:T})}{P(x_{1:T})}$$
-
-**Derivation:**
-
-We need to express $P(z_t = k, x_{1:T})$ in terms of forward and backward variables.
-
-$$P(z_t = k, x_{1:T}) = P(x_{1:t}, z_t = k) \cdot P(x_{t+1:T} \mid z_t = k, x_{1:t})$$
-
-By the Markov property, $x_{t+1:T}$ is conditionally independent of $x_{1:t}$ given $z_t$:
-
-$$= P(x_{1:t}, z_t = k) \cdot P(x_{t+1:T} \mid z_t = k)$$
-
-$$= \alpha_t(k) \cdot \beta_t(k)$$
-
-Therefore:
-
-$$P(z_t = k \mid x_{1:T}) = \frac{\alpha_t(k) \beta_t(k)}{\sum_{j=1}^{K} \alpha_t(j) \beta_t(j)}$$
-
-Note that $\sum_{j=1}^{K} \alpha_t(j) \beta_t(j) = P(x_{1:T})$ for any $t$.
-
-#### 2.3.3 Two-Slice Marginal
-
-The joint posterior of consecutive states:
-
-$$P(z_{t-1} = j, z_t = k \mid x_{1:T}) = \frac{\alpha_{t-1}(j) A_{jk} B_k(x_t) \beta_t(k)}{P(x_{1:T})}$$
-
-**Derivation:**
-
-$$P(z_{t-1} = j, z_t = k, x_{1:T})$$
-$$= P(x_{1:t-1}, z_{t-1} = j) \cdot P(z_t = k \mid z_{t-1} = j) \cdot P(x_t \mid z_t = k) \cdot P(x_{t+1:T} \mid z_t = k)$$
-$$= \alpha_{t-1}(j) \cdot A_{jk} \cdot B_k(x_t) \cdot \beta_t(k)$$
-
-Dividing by $P(x_{1:T})$ gives the result.
+The Forward-Filtering Backward-Sampling (FFBS) algorithm solves this via dynamic programming in $O(TK^2)$ time.
 
 ---
 
 ## 3. Forward-Filtering Backward-Sampling (FFBS)
 
-### 3.1 Algorithm Overview
+FFBS samples from the posterior $p(z_{1:T} \mid x_{1:T})$ in two steps:
 
-**Objective:**
+1. **Forward filtering**: Compute filtering distributions $p(z_t \mid x_{1:t})$ for all $t$
+2. **Backward sampling**: Sample $z_T, z_{T-1}, \ldots, z_1$ sequentially
 
-Sample a complete state sequence from the posterior distribution:
+### 3.1 Forward Filtering
 
-$$z_{1:T} \sim P(z_{1:T} \mid x_{1:T})$$
+The goal of forward filtering is to compute the **filtering distribution** $p(z_t \mid x_{1:t})$ for all $t$. This distribution represents the probability of being in each state given observations up to time $t$.
 
-**Motivation:**
+To compute this efficiently, we define the forward variable $\alpha_t(k)$ as the joint probability:
 
-- The Viterbi algorithm finds the most likely state sequence (MAP estimate)
-- FFBS generates samples from the full posterior distribution
-- Useful for:
-  - Uncertainty quantification
-  - Bayesian inference (as part of Gibbs sampling for parameter estimation)
-  - Monte Carlo approximations of posterior expectations
+$$\alpha_t(k) = p(x_{1:t}, z_t = k)$$
 
-### 3.2 Forward-Filtering Step
+**Recursion:**
 
-The forward-filtering step computes the filtering distributions for all time steps using the forward algorithm.
+$$
+\begin{align*}
+\alpha_1(k) &= \pi_k B_k(x_1) \\
+\alpha_t(k) &= B_k(x_t) \sum_{j=1}^{K} \alpha_{t-1}(j) A_{jk} \quad (t = 2, \ldots, T)
+\end{align*}
+$$
 
-**Procedure:**
+**Derivation:**
 
-For $t = 1, 2, \ldots, T$:
+The recursion follows from marginalizing over the previous state $z_{t-1}$:
 
-1. Compute $\alpha_t(k)$ for all states $k$
-2. Normalize to obtain the filtering distribution:
-   $$P(z_t = k \mid x_{1:t}) = \frac{\alpha_t(k)}{\sum_{j=1}^{K} \alpha_t(j)}$$
+$$
+\begin{align*}
+\alpha_t(k) &= p(x_{1:t}, z_t = k) \\
+&= \sum_{j=1}^{K} p(x_{1:t}, z_{t-1} = j, z_t = k) \\
+&= \sum_{j=1}^{K} p(x_{1:t-1}, z_{t-1} = j) \cdot p(z_t = k \mid z_{t-1} = j) \cdot p(x_t \mid z_t = k) \\
+&= \sum_{j=1}^{K} \alpha_{t-1}(j) \cdot A_{jk} \cdot B_k(x_t) \\
+&= B_k(x_t) \sum_{j=1}^{K} \alpha_{t-1}(j) A_{jk}
+\end{align*}
+$$
 
-Store all filtering distributions $P(z_t \mid x_{1:t})$ for $t = 1, \ldots, T$.
+The third line uses the conditional independence structure of the HMM:
 
-### 3.3 Backward-Sampling Step
+- $p(x_{1:t-1}, z_{t-1} = j) = \alpha_{t-1}(j)$ by definition
+- $p(z_t = k \mid z_{t-1} = j) = A_{jk}$ (Markov property)
+- $p(x_t \mid z_t = k) = B_k(x_t)$ (observation depends only on current state)
 
-The backward-sampling step draws samples from the posterior by working backward from $t = T$ to $t = 1$.
+**Filtering distribution** (by normalizing $\alpha$):
 
-**Key Insight:**
+$$p(z_t = k \mid x_{1:t}) = \frac{\alpha_t(k)}{\sum_{j=1}^{K} \alpha_t(j)}$$
 
-The posterior over the full state sequence can be factorized as:
+### 3.2 Backward Sampling
 
-$$P(z_{1:T} \mid x_{1:T}) = P(z_T \mid x_{1:T}) \prod_{t=1}^{T-1} P(z_t \mid z_{t+1}, x_{1:T})$$
+The posterior factorizes as:
 
-**Derivation of Backward Sampling Distribution:**
+$$p(z_{1:T} \mid x_{1:T}) = p(z_T \mid x_{1:T}) \prod_{t=1}^{T-1} p(z_t \mid z_{t+1}, x_{1:T})$$
 
-We need to compute $P(z_t \mid z_{t+1}, x_{1:T})$.
+**Backward sampling distribution:**
 
-By Bayes' theorem:
+$$p(z_t = k \mid z_{t+1} = j, x_{1:T}) = \frac{\alpha_t(k) A_{kj}}{\sum_{k'=1}^{K} \alpha_t(k') A_{k'j}}$$
 
-$$P(z_t = k \mid z_{t+1} = j, x_{1:T}) = \frac{P(z_t = k, z_{t+1} = j, x_{1:T})}{P(z_{t+1} = j, x_{1:T})}$$
+**Derivation:**
 
-The numerator can be decomposed as:
+Using Bayes' rule and the Markov property:
 
-$$P(z_t = k, z_{t+1} = j, x_{1:T})$$
+$$
+\begin{align*}
+p(z_t = k \mid z_{t+1} = j, x_{1:T})
+&= \frac{p(z_t = k, z_{t+1} = j, x_{1:T})}{p(z_{t+1} = j, x_{1:T})} \\
+&= \frac{p(z_t = k, z_{t+1} = j, x_{1:t}, x_{t+1:T})}{p(z_{t+1} = j, x_{1:T})}
+\end{align*}
+$$
 
-We split the observations: $x_{1:T} = (x_{1:t}, x_{t+1:T})$
+The numerator factorizes as:
 
-$$= P(x_{1:t}, z_t = k) \cdot P(z_{t+1} = j \mid z_t = k) \cdot P(x_{t+1:T} \mid z_{t+1} = j)$$
+$$
+\begin{align*}
+&p(z_t = k, z_{t+1} = j, x_{1:t}, x_{t+1:T}) \\
+&= p(x_{1:t}, z_t = k) \cdot p(z_{t+1} = j \mid z_t = k) \cdot p(x_{t+1:T} \mid z_{t+1} = j) \\
+&= \alpha_t(k) \cdot A_{kj} \cdot p(x_{t+1:T} \mid z_{t+1} = j)
+\end{align*}
+$$
 
-Step by step:
-1. $P(x_{1:t}, z_t = k) = \alpha_t(k)$ (forward variable)
-2. $P(z_{t+1} = j \mid z_t = k) = A_{kj}$ (transition probability)
-3. $P(x_{t+1:T} \mid z_{t+1} = j) = B_j(x_{t+1}) \cdot \beta_{t+1}(j)$
+The denominator is obtained by summing the numerator over $k$:
 
-Wait, let's be more careful. We have:
+$$
+\begin{align*}
+p(z_{t+1} = j, x_{1:T})
+&= \sum_{k'} p(z_t = k', z_{t+1} = j, x_{1:T}) \\
+&= \sum_{k'} \alpha_t(k') \cdot A_{k'j} \cdot p(x_{t+1:T} \mid z_{t+1} = j) \\
+&= p(x_{t+1:T} \mid z_{t+1} = j) \sum_{k'} \alpha_t(k') A_{k'j}
+\end{align*}
+$$
 
-$$P(z_t = k, z_{t+1} = j, x_{1:T})$$
-$$= P(x_{1:t}, z_t = k) \cdot P(z_{t+1} = j \mid z_t = k) \cdot P(x_{t+1} \mid z_{t+1} = j) \cdot P(x_{t+2:T} \mid z_{t+1} = j)$$
-$$= \alpha_t(k) \cdot A_{kj} \cdot B_j(x_{t+1}) \cdot \beta_{t+1}(j)$$
+Taking the ratio, $p(x_{t+1:T} \mid z_{t+1} = j)$ cancels:
 
-The denominator is:
+$$p(z_t = k \mid z_{t+1} = j, x_{1:T}) = \frac{\alpha_t(k) \cdot A_{kj} \cdot \cancel{p(x_{t+1:T} \mid z_{t+1} = j)}}{\cancel{p(x_{t+1:T} \mid z_{t+1} = j)} \sum_{k'} \alpha_t(k') A_{k'j}} = \frac{\alpha_t(k) A_{kj}}{\sum_{k'=1}^{K} \alpha_t(k') A_{k'j}}$$
 
-$$P(z_{t+1} = j, x_{1:T}) = \sum_{k=1}^{K} P(z_t = k, z_{t+1} = j, x_{1:T})$$
-$$= \sum_{k=1}^{K} \alpha_t(k) \cdot A_{kj} \cdot B_j(x_{t+1}) \cdot \beta_{t+1}(j)$$
-$$= B_j(x_{t+1}) \cdot \beta_{t+1}(j) \sum_{k=1}^{K} \alpha_t(k) A_{kj}$$
+**Intuition:** Given the next state $z_{t+1} = j$, we weight each possible current state $k$ by:
 
-Note that $B_j(x_{t+1}) \cdot \beta_{t+1}(j) \sum_{k=1}^{K} \alpha_t(k) A_{kj} = \alpha_{t+1}(j) \cdot \beta_{t+1}(j)$.
+- $\alpha_t(k)$: how likely we are in state $k$ given past observations
+- $A_{kj}$: how likely we transition from $k$ to $j$
 
-So:
+### 3.3 Complete Algorithm
 
-$$P(z_t = k \mid z_{t+1} = j, x_{1:T}) = \frac{\alpha_t(k) \cdot A_{kj} \cdot B_j(x_{t+1}) \cdot \beta_{t+1}(j)}{\alpha_{t+1}(j) \cdot \beta_{t+1}(j)}$$
+**Why Normalize?**
 
-$$= \frac{\alpha_t(k) \cdot A_{kj}}{\sum_{k'=1}^{K} \alpha_t(k') \cdot A_{k'j}}$$
+The algorithm normalizes $\alpha$ at each time step for two reasons:
 
-**Simplified Form:**
+1. **Numerical stability**: Without normalization, $\alpha_t(k) = p(x_{1:t}, z_t = k)$ decays exponentially as $t$ increases, eventually underflowing to zero.
 
-$$P(z_t = k \mid z_{t+1} = j, x_{1:T}) \propto P(z_t = k \mid x_{1:t}) \cdot P(z_{t+1} = j \mid z_t = k)$$
+2. **Obtain filtering distribution**: After normalization, $\alpha_t(k)$ directly represents $p(z_t = k \mid x_{1:t})$, which is exactly what we need for backward sampling.
 
-$$\propto \frac{\alpha_t(k)}{\sum_{k'} \alpha_t(k')} \cdot A_{kj}$$
-
-Or equivalently:
-
-$$P(z_t = k \mid z_{t+1} = j, x_{1:T}) = \frac{\alpha_t(k) A_{kj}}{\sum_{k'=1}^{K} \alpha_t(k') A_{k'j}}$$
-
-This is a key result: the backward sampling probability depends only on the filtering distribution and the transition to the already-sampled next state.
-
-### 3.4 Complete FFBS Algorithm
+The normalization constants $c_t = \sum_k \alpha_t(k) = p(x_t \mid x_{1:t-1})$ are the predictive likelihoods. Their product gives the marginal likelihood: $p(x_{1:T}) = \prod_{t=1}^{T} c_t$.
 
 **Input:**
+
 - Observations $x_{1:T}$
 - Initial distribution $\pi$
 - Transition matrix $A$
 - Emission model $B$
 
 **Output:**
+
 - Sampled state sequence $z_{1:T}$
 
 **Procedure:**
@@ -401,46 +217,40 @@ BACKWARD SAMPLING:
     return z[1:T]
 ```
 
-### 3.5 Computational Complexity
+### 3.4 Computational Complexity
 
 - **Forward Filtering:** $O(TK^2)$ time, $O(TK)$ space
 - **Backward Sampling:** $O(TK)$ time, $O(T)$ space for the sample
 - **Total:** $O(TK^2)$ time, $O(TK)$ space
 
-### 3.6 Applications
+---
 
-#### 3.6.1 Gibbs Sampling for HMM Parameter Estimation
+## 4. Numerical Stability
 
-In Bayesian HMM inference, we want to sample from the joint posterior:
+For long sequences, $\alpha_t(k)$ underflows to zero. Work in **log-space** instead.
 
-$$P(\theta, z_{1:T} \mid x_{1:T})$$
+### 4.1 Log-Space Forward Recursion
 
-where $\theta = (\pi, A, B)$ are the model parameters.
+$$\log \alpha_t(k) = \log B_k(x_t) + \log \sum_{j=1}^{K} \exp\bigl(\log \alpha_{t-1}(j) + \log A_{jk}\bigr)$$
 
-Gibbs sampling alternates between:
+### 4.2 The Log-Sum-Exp Trick
 
-1. **Sample states given parameters:** $z_{1:T} \sim P(z_{1:T} \mid x_{1:T}, \theta)$ using FFBS
-2. **Sample parameters given states:** $\theta \sim P(\theta \mid z_{1:T}, x_{1:T})$
-   - With conjugate priors (Dirichlet for $\pi$, $A$; appropriate prior for $B$), this has a closed form
+Computing $\log \sum_j \exp(a_j)$ naively overflows/underflows. Factor out the maximum $m = \max_j a_j$:
 
-#### 3.6.2 Particle Gibbs
+$$\log \sum_{j=1}^{n} \exp(a_j) = m + \log \sum_{j=1}^{n} \exp(a_j - m)$$
 
-FFBS can be used within Particle Gibbs (PG) algorithms for more complex state-space models where the state space is continuous or high-dimensional.
-
-#### 3.6.3 Multiple Imputation
-
-When some observations are missing, FFBS can sample plausible state sequences to impute the missing data.
+This ensures $\exp(a_j - m) \in (0, 1]$, avoiding overflow, and the sum $\geq 1$, avoiding underflow.
 
 ---
 
-## 4. References
+## 5. References
 
-1. Rabiner, L. R. (1989). A tutorial on hidden Markov models and selected applications in speech recognition. *Proceedings of the IEEE*, 77(2), 257-286.
+1. Rabiner, L. R. (1989). A tutorial on hidden Markov models and selected applications in speech recognition. _Proceedings of the IEEE_, 77(2), 257-286.
 
-2. Bishop, C. M. (2006). *Pattern Recognition and Machine Learning*. Springer. Chapter 13.
+2. Bishop, C. M. (2006). _Pattern Recognition and Machine Learning_. Springer. Chapter 13.
 
-3. Murphy, K. P. (2012). *Machine Learning: A Probabilistic Perspective*. MIT Press. Chapter 17.
+3. Murphy, K. P. (2012). _Machine Learning: A Probabilistic Perspective_. MIT Press. Chapter 17.
 
-4. Scott, S. L. (2002). Bayesian methods for hidden Markov models: Recursive computing in the 21st century. *Journal of the American Statistical Association*, 97(457), 337-351.
+4. Scott, S. L. (2002). Bayesian methods for hidden Markov models: Recursive computing in the 21st century. _Journal of the American Statistical Association_, 97(457), 337-351.
 
-5. Frühwirth-Schnatter, S. (2006). *Finite Mixture and Markov Switching Models*. Springer.
+5. Frühwirth-Schnatter, S. (2006). _Finite Mixture and Markov Switching Models_. Springer.
