@@ -1,40 +1,33 @@
 # HMM
 
-Hidden Markov Model (HMM) with Forward-Filtering Backward-Sampling (FFBS) algorithm.
+Hidden Markov Model (HMM) with Forward-Filtering Backward-Sampling (FFBS) algorithm in Julia.
 
 ## Setup
 
 ```bash
-uv sync
+# Install Julia via juliaup
+curl -fsSL https://install.julialang.org | sh
+
+# Install dependencies
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
+
+# Install Jupyter kernel
+julia --project=. -e 'using IJulia; IJulia.installkernel("Julia", "--project=$(pwd())")'
 ```
 
 ## Usage
 
-```bash
-uv run python src/example_hmm.py
-```
-
-### Options
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--seed` | 42 | Random seed |
-| `--T` | 200 | Number of time steps |
-| `--n_iter` | 1000 | Number of Gibbs iterations |
-| `--burn_in` | 500 | Burn-in period |
-| `--output_dir` | output | Output directory |
-
-### Example
+Open the notebook in VSCode or Jupyter:
 
 ```bash
-uv run python src/example_hmm.py --T 500 --n_iter 2000 --burn_in 1000
+notebooks/hmm_example.ipynb
 ```
 
-## Output
+## Dependencies
 
-- `output/states.png` - Observations with true/estimated states
-- `output/trace.png` - Parameter trace plots
-- `output/posteriors.png` - Posterior distributions
+- Distributions.jl
+- Plots.jl
+- IJulia.jl
 
 ## Documentation
 
