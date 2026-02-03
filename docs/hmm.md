@@ -225,25 +225,7 @@ BACKWARD SAMPLING:
 
 ---
 
-## 4. Numerical Stability
-
-For long sequences, $\alpha_t(k)$ underflows to zero. Work in **log-space** instead.
-
-### 4.1 Log-Space Forward Recursion
-
-$$\log \alpha_t(k) = \log B_k(x_t) + \log \sum_{j=1}^{K} \exp\bigl(\log \alpha_{t-1}(j) + \log A_{jk}\bigr)$$
-
-### 4.2 The Log-Sum-Exp Trick
-
-Computing $\log \sum_j \exp(a_j)$ naively overflows/underflows. Factor out the maximum $m = \max_j a_j$:
-
-$$\log \sum_{j=1}^{n} \exp(a_j) = m + \log \sum_{j=1}^{n} \exp(a_j - m)$$
-
-This ensures $\exp(a_j - m) \in (0, 1]$, avoiding overflow, and the sum $\geq 1$, avoiding underflow.
-
----
-
-## 5. References
+## 4. References
 
 1. Rabiner, L. R. (1989). A tutorial on hidden Markov models and selected applications in speech recognition. _Proceedings of the IEEE_, 77(2), 257-286.
 
