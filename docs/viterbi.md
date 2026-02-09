@@ -26,8 +26,6 @@ $$z_{1:T}^* = \arg\max_{z_{1:T}} p(z_{1:T}, x_{1:T})$$
 
 The state sequence $z_{1:T}$ has $K^T$ possible configurations. Direct enumeration is infeasible. The Viterbi algorithm solves this via dynamic programming in $O(TK^2)$ time.
 
-> **Note:** FFBS (see [hmm.md](hmm.md)) **samples** from the posterior $p(z_{1:T} \mid x_{1:T})$, whereas the Viterbi algorithm finds the single **mode** (MAP estimate). The key structural difference is that FFBS uses $\sum$ (marginalization) in the forward pass, while Viterbi uses $\max$ (optimization).
-
 ---
 
 ## 2. Viterbi Algorithm
@@ -68,8 +66,6 @@ The third line uses the conditional independence structure of the HMM:
 - $p(x_t \mid z_t = k) = B_k(x_t)$ (observation depends only on current state)
 
 The fourth line uses the fact that $A_{z_{t-1}, k}$ and $B_k(x_t)$ do not depend on $z_{1:t-2}$, so the inner $\max$ applies only to $p(z_{1:t-2}, z_{t-1}, x_{1:t-1})$, which equals $\delta_{t-1}(z_{t-1})$ by definition.
-
-**Comparison with forward filtering:** The forward variable $\alpha_t(k) = p(x_{1:t}, z_t = k) = \sum_{j} \alpha_{t-1}(j) A_{jk} \cdot B_k(x_t)$ uses $\sum$ where Viterbi uses $\max$. This is the only structural difference.
 
 ### 2.2 Backtracking Pointer
 
@@ -186,3 +182,42 @@ The time and space complexity are identical to the forward pass of FFBS. The bac
 4. Bishop, C. M. (2006). _Pattern Recognition and Machine Learning_. Springer. Chapter 13.
 
 5. Murphy, K. P. (2012). _Machine Learning: A Probabilistic Perspective_. MIT Press. Chapter 17.
+
+---
+
+## Appendix: Viterbi vs FFBS
+
+FFBS (see [hmm.md](hmm.md)) and the Viterbi algorithm solve **different inference tasks** on the same HMM, but share an almost identical algorithmic structure. The difference reduces to a single operation: $\sum$ vs $\max$.
+
+**Forward pass comparison:**
+
+Both algorithms define a forward variable that satisfies a recursion over time. The only difference is the aggregation operator over the previous state $j$:
+
+| | FFBS (Forward Filtering) | Viterbi |
+|---|---|---|
+| **Forward variable** | $\alpha_t(k) = p(x_{1:t}, z_t = k)$ | $\delta_t(k) = \max_{z_{1:t-1}} p(z_{1:t-1}, z_t = k, x_{1:t})$ |
+| **Meaning** | Total probability of **all** paths ending in $k$ | Probability of the **best** path ending in $k$ |
+| **Recursion** | $\alpha_t(k) = B_k(x_t) \displaystyle\sum_{j=1}^{K} \alpha_{t-1}(j) A_{jk}$ | $\delta_t(k) = B_k(x_t) \displaystyle\max_{j=1}^{K} \left[ \delta_{t-1}(j) \cdot A_{jk} \right]$ |
+| **Operator** | $\sum$ (marginalization) | $\max$ (optimization) |
+
+**Why this difference matters:**
+
+- $\sum$ computes the **marginal** probability $p(z_t = k \mid x_{1:t})$ by summing over all possible histories $z_{1:t-1}$. This is needed for sampling, because we need the full distribution over states.
+- $\max$ computes the probability of the **single best** history $z_{1:t-1}^*$ leading to $z_t = k$. This is needed for MAP inference, because we only care about the optimal path.
+
+**Backward pass comparison:**
+
+| | FFBS (Backward Sampling) | Viterbi (Backtracking) |
+|---|---|---|
+| **Task** | Sample $z_t$ from $p(z_t \mid z_{t+1}, x_{1:T})$ | Set $z_t^* = \psi_{t+1}(z_{t+1}^*)$ |
+| **Nature** | Stochastic (randomized) | Deterministic |
+| **Complexity** | $O(TK)$ | $O(T)$ |
+
+FFBS requires backward **sampling** because $\sum$ distributes probability mass across all predecessors — there is no single winner, so we must sample from the full conditional distribution. Viterbi uses deterministic **backtracking** because $\max$ selects a unique winner at each step, which is recorded in the pointer $\psi_t(k)$.
+
+**When to use which:**
+
+- **Viterbi**: When you need a single best explanation of the observations (e.g., speech recognition decoding, sequence labeling).
+- **FFBS**: When you need to characterize uncertainty over state sequences (e.g., Bayesian inference, Gibbs sampling for parameter estimation).
+
+> **Note:** The most likely **sequence** (Viterbi) is not the same as the sequence of most likely **individual states** (marginal MAP). For example, Viterbi may avoid a state sequence that is globally inconsistent with the transition matrix, even if each individual state has high marginal probability.

@@ -31,4 +31,7 @@ notebooks/hmm_example.ipynb
 
 ## Documentation
 
-See [docs/hmm.md](docs/hmm.md) for mathematical details of HMM and FFBS algorithm.
+- [docs/hmm.md](docs/hmm.md) - HMM and FFBS algorithm
+- [docs/viterbi.md](docs/viterbi.md) - Viterbi algorithm (MAP inference)
+- [docs/hsmm.md](docs/hsmm.md) - Hidden Semi-Markov Model
+- [docs/dtw.md](docs/dtw.md) - Dynamic Time Warping
